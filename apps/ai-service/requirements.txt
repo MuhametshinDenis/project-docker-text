@@ -1,0 +1,26 @@
+# Основные зависимости
+fastapi
+uvicorn
+pydantic
+
+# ML/NLP библиотеки
+transformers
+sentencepiece
+torch
+protobuf<5
+langdetect
+
+# Обработка документов (опционально для MVP)
+# python-docx  # Для DOCX
+# PyPDF2  # Для PDF
+# openpyxl  # Для XLSX
+# beautifulsoup4  # Для HTML
+# pandas  # Для работы с таблицами
+
+# OCR (опционально для MVP)
+# pytesseract  # Для OCR
+# Pillow  # Для работы с изображениями
+
+# Дополнительные утилиты
+python-multipart  # Для загрузки файлов в FastAPI
+redis  # Для работы с Redis очередью

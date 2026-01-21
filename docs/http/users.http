@@ -1,0 +1,9 @@
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "email": "{{$random.email}}",
+  "password": "password",
+  "firstName": "{{$random.name.firstName}}",
+  "lastName": "{{$random.name.lastName}}"
+}
