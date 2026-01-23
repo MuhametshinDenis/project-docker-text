@@ -1,37 +1,126 @@
 name: project-docker-text
 
 services:
-  # Database
   database:
     image: postgres:17-alpine
     container_name: postgres
     restart: always
     ports:
-      - "${DATABASE_PORT}:5432"
+      - "5432:5432"  
     environment:
-      POSTGRES_USER: ${DATABASE_USERNAME}
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
-      POSTGRES_DB: ${DATABASE_NAME}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: appdb
     volumes:
-      - project-docker-text-database-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql/data
     networks:
-      - project-docker-text-network
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
-  # Redis
   redis:
     container_name: redis
     image: redis:7.4.2-alpine
     ports:
-      - '${REDIS_PORT}:6379'
+      - "6379:6379"
     volumes:
-      - project-docker-text-redis-data:/data
+      - redis-data:/data
     networks:
-      - project-docker-text-network
+      - app-network
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./apps/backend
+      dockerfile: Dockerfile
+    container_name: backend
+    restart: always
+    ports:
+      - "3001:3000" 
+    environment:
+      NODE_ENV: development  
+      DATABASE_URL: postgresql://postgres:password@database:5432/appdb
+      REDIS_URL: redis://redis:6379
+      AI_SERVICE_URL: http://ai-service:8000
+      JWT_SECRET: my-super-secret-jwt-key-development
+      PORT: 3000
+    volumes:
+      - ./apps/backend:/app
+      - /app/node_modules
+    depends_on:
+      - database
+      - redis
+    networks:
+      - app-network
+   
+    command: sh -c "pnpm install && pnpm run start:dev"  
+
+  
+  ai-service:
+    build:
+      context: ./apps/ai-service
+      dockerfile: Dockerfile
+    container_name: ai-service
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://postgres:password@database:5432/appdb
+      BACKEND_URL: http://backend:3000
+      PORT: 8000
+      TRANSFORMERS_CACHE: /app/.cache  
+      HF_HOME: /app/.cache  
+    volumes:
+      - ./apps/ai-service:/app
+      - ai-cache:/app/.cache  
+    depends_on:
+      - redis
+    networks:
+      - app-network
+    
+    command: sh -c "pip install -r requirements.txt && python app/main.py"  
+ 
+  frontend:
+    build:
+      context: ./apps/frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development  
+      NEXT_PUBLIC_API_URL: http://localhost:3001  
+      NEXT_PUBLIC_AI_API_URL: http://localhost:8000 
+      PORT: 3000
+    volumes:
+      - ./apps/frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+      - ai-service
+    networks:
+      - app-network
+    command: sh -c "bun install && bun run dev --hostname 0.0.0.0"  
 
 volumes:
-  project-docker-text-database-data:
-  project-docker-text-redis-data:
+  postgres-data:
+    driver: local
+  redis-data:
+    driver: local
+  ai-cache:  
+    driver: local
 
 networks:
-  project-docker-text-network:
+  app-network:
     driver: bridge
